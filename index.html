@@ -1,0 +1,1478 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>PIEVERSE — Mining Mini App</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+  :root{
+    --bg:#f3f7ff;
+    --bg-grad1:#e6f0ff;
+    --bg-grad2:#fff5e6;
+    --card:#ffffff;
+    --card-border:#e4ebf5;
+    --gold:#f0a500;
+    --gold2:#ffcb47;
+    --green:#18c98b;
+    --blue:#2f7bff;
+    --blue2:#1a5edb;
+    --red:#ff4d6d;
+    --purple:#7b5cff;
+    --txt:#121a2e;
+    --muted:#6b7896;
+    --shadow:0 12px 30px rgba(31,60,120,.12);
+    --radius:20px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    margin:0;padding:0;
+    font-family:'Segoe UI',Tahoma,system-ui,-apple-system,sans-serif;
+    background:
+      radial-gradient(900px 520px at 50% -10%, var(--bg-grad1) 0%, transparent 60%),
+      radial-gradient(760px 460px at 110% 110%, var(--bg-grad2) 0%, transparent 60%),
+      var(--bg);
+    color:var(--txt);
+    overflow-x:hidden;
+    user-select:none;
+    min-height:100vh;
+  }
+
+  /* ===== TOP BAR ===== */
+  .topbar{
+    position:sticky;top:0;z-index:50;
+    display:flex;align-items:center;justify-content:space-between;
+    gap:10px;padding:12px 14px;
+    background:rgba(255,255,255,.82);
+    backdrop-filter:blur(16px);
+    border-bottom:1px solid var(--card-border);
+  }
+  .userbox{display:flex;align-items:center;gap:10px;min-width:0;}
+  .avatar{
+    width:44px;height:44px;border-radius:50%;
+    object-fit:cover;flex-shrink:0;
+    border:2px solid var(--gold);
+    box-shadow:0 0 0 3px rgba(240,165,0,.18);
+    background:#e6f0ff;
+  }
+  .uname{font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px;color:var(--txt);}
+  .uid{font-size:11px;color:var(--muted);font-weight:600;}
+  .brandbox{display:flex;align-items:center;gap:8px;}
+  .brandbox img{width:30px;height:30px;border-radius:50%;box-shadow:0 0 0 3px rgba(240,165,0,.2);}
+  .brandtxt{font-size:13px;font-weight:900;letter-spacing:.5px;color:var(--gold);}
+
+  /* ===== PAGES ===== */
+  .page{display:none;padding:14px 14px 110px;animation:fade .25s ease;}
+  .page.active{display:block;}
+  @keyframes fade{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+
+  /* ===== CARD ===== */
+  .card{
+    background:var(--card);
+    border:1px solid var(--card-border);
+    border-radius:var(--radius);
+    padding:16px;
+    margin-bottom:14px;
+    box-shadow:var(--shadow);
+  }
+  .card-title{
+    display:flex;align-items:center;gap:8px;
+    font-size:12.5px;font-weight:800;color:var(--muted);
+    text-transform:uppercase;letter-spacing:1px;margin-bottom:12px;
+  }
+
+  /* ===== BALANCE ===== */
+  .balance-card{
+    background:linear-gradient(145deg,#fff8e6,#e9f2ff 60%,#ffffff);
+    border:1px solid rgba(240,165,0,.35);
+    border-radius:24px;
+    padding:20px 16px;
+    text-align:center;
+    position:relative;overflow:hidden;
+    margin-bottom:14px;
+    box-shadow:0 16px 36px rgba(240,165,0,.14);
+  }
+  .balance-card::after{
+    content:"";position:absolute;inset:-40% -10% auto -10%;height:180px;
+    background:radial-gradient(closest-side, rgba(240,165,0,.22), transparent);
+    pointer-events:none;
+  }
+  .bal-label{font-size:12px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;font-weight:800;}
+  .bal-row{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:6px;}
+  .bal-row img{width:38px;height:38px;border-radius:50%;box-shadow:0 0 0 3px rgba(240,165,0,.22);}
+  .bal-amount{font-size:40px;font-weight:900;color:var(--gold);line-height:1;letter-spacing:-1px;}
+  .bal-sub{margin-top:8px;font-size:13px;color:var(--muted);font-weight:700;}
+  .bal-sub b{color:var(--green);font-size:15px;}
+
+  /* ===== MINING RING ===== */
+  .mine-wrap{display:flex;flex-direction:column;align-items:center;gap:14px;padding:8px 0 4px;}
+  .ring{
+    position:relative;width:210px;height:210px;border-radius:50%;
+    display:grid;place-items:center;
+    background:
+      conic-gradient(var(--gold) var(--deg,0deg), #e9eef7 0deg);
+    transition:background .4s linear;
+    box-shadow:inset 0 0 20px rgba(240,165,0,.08);
+  }
+  .ring::before{
+    content:"";position:absolute;inset:11px;border-radius:50%;
+    background:radial-gradient(circle at 50% 35%, #ffffff, #eef4ff 75%);
+    border:1px solid var(--card-border);
+  }
+  .ring-inner{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:6px;}
+  .ring-inner img{width:64px;height:64px;border-radius:50%;box-shadow:0 0 0 4px rgba(240,165,0,.18);}
+  .ring-inner .ring-amount{font-size:20px;font-weight:900;color:var(--gold);}
+  .ring-inner .ring-timer{font-size:15px;font-weight:800;color:var(--txt);font-variant-numeric:tabular-nums;}
+  .ring-inner .ring-state{font-size:10.5px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;font-weight:800;}
+
+  .mine-btn{
+    width:100%;max-width:320px;
+    padding:16px;border:none;border-radius:16px;
+    font-size:15.5px;font-weight:900;letter-spacing:.5px;
+    cursor:pointer;transition:.18s;
+    background:linear-gradient(135deg,var(--gold),var(--gold2));
+    color:#3b2500;
+    box-shadow:0 12px 26px rgba(240,165,0,.35);
+  }
+  .mine-btn:active{transform:scale(.97);}
+  .mine-btn:disabled{opacity:.5;cursor:not-allowed;box-shadow:none;filter:grayscale(.2);}
+  .mine-btn.claim{background:linear-gradient(135deg,#18c98b,#0fa26f);color:#ffffff;box-shadow:0 12px 26px rgba(24,201,139,.35);}
+
+  .mine-info{display:flex;gap:10px;width:100%;}
+  .mini-box{
+    flex:1;background:#f6f9ff;
+    border:1px solid var(--card-border);border-radius:14px;
+    padding:10px;text-align:center;
+  }
+  .mini-box .k{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;font-weight:800;}
+  .mini-box .v{font-size:14px;font-weight:900;color:var(--gold);margin-top:4px;}
+
+  /* ===== TASK ===== */
+  .task-item{
+    display:flex;align-items:center;gap:12px;
+    background:var(--card);border:1px solid var(--card-border);
+    border-radius:16px;padding:14px;margin-bottom:12px;
+    box-shadow:var(--shadow);
+  }
+  .task-logo{
+    width:48px;height:48px;border-radius:14px;flex-shrink:0;
+    display:grid;place-items:center;font-size:22px;font-weight:900;
+    background:#eef4ff;
+  }
+  .task-logo.x{background:#121a2e;color:#fff;}
+  .task-logo.tg{background:linear-gradient(135deg,#2aabee,#1f8fd6);color:#fff;}
+  .task-logo.yt{background:linear-gradient(135deg,#ff0000,#c40000);color:#fff;}
+  .task-body{flex:1;min-width:0;}
+  .task-name{font-size:14px;font-weight:800;color:var(--txt);}
+  .task-reward{font-size:12px;color:var(--green);margin-top:3px;font-weight:800;}
+  .task-btn{
+    padding:9px 16px;border:none;border-radius:11px;
+    font-size:12.5px;font-weight:900;cursor:pointer;
+    background:linear-gradient(135deg,var(--blue),var(--blue2));color:#fff;
+    transition:.15s;white-space:nowrap;
+    box-shadow:0 6px 14px rgba(47,123,255,.28);
+  }
+  .task-btn:active{transform:scale(.95);}
+  .task-btn.done{background:rgba(24,201,139,.12);color:var(--green);border:1px solid rgba(24,201,139,.4);box-shadow:none;}
+  .task-btn.wait{background:#eef4ff;color:var(--muted);box-shadow:none;}
+  .task-btn:disabled{cursor:not-allowed;}
+
+  /* ===== TEAM ===== */
+  .ref-link-box{
+    display:flex;gap:8px;align-items:center;
+    background:#f6f9ff;border:1px dashed rgba(240,165,0,.55);
+    border-radius:14px;padding:12px;margin-bottom:12px;
+  }
+  .ref-link{
+    flex:1;font-size:11.5px;color:var(--muted);font-weight:700;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    direction:ltr;text-align:left;
+  }
+  .copy-btn{
+    padding:9px 14px;border:none;border-radius:10px;font-size:12px;font-weight:900;
+    background:linear-gradient(135deg,var(--gold),var(--gold2));color:#3b2500;cursor:pointer;
+    box-shadow:0 6px 14px rgba(240,165,0,.28);
+  }
+  .stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  .stat{
+    background:var(--card);border:1px solid var(--card-border);
+    border-radius:16px;padding:16px;text-align:center;
+    box-shadow:var(--shadow);
+  }
+  .stat .num{font-size:24px;font-weight:900;color:var(--gold);}
+  .stat .lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-top:4px;font-weight:800;}
+  .ref-item{
+    display:flex;align-items:center;gap:10px;
+    padding:10px;border-radius:12px;background:#f6f9ff;
+    margin-bottom:8px;
+  }
+  .ref-item .n{font-size:13px;font-weight:800;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--txt);}
+  .ref-item .r{font-size:12px;color:var(--green);font-weight:900;}
+
+  /* ===== WALLET ===== */
+  .wbal-card{
+    background:linear-gradient(145deg,#eaf3ff,#f6fbff 60%,#fff8e6);
+    border:1px solid rgba(47,123,255,.25);
+    border-radius:24px;
+    padding:18px 16px;
+    box-shadow:0 16px 36px rgba(47,123,255,.14);
+    margin-bottom:14px;
+  }
+  .wbal-row{display:flex;align-items:center;gap:10px;}
+  .wbal-row img{width:36px;height:36px;border-radius:50%;box-shadow:0 0 0 3px rgba(240,165,0,.22);}
+  .wbal-main{flex:1;}
+  .wbal-main .lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;font-weight:800;}
+  .wbal-main .val{font-size:26px;font-weight:900;color:var(--gold);line-height:1.1;}
+  .wbal-main .sub{font-size:12px;color:var(--muted);font-weight:700;margin-top:2px;}
+  .wbal-main .sub b{color:var(--green);}
+
+  .wallet-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px;}
+  .wact{
+    display:flex;flex-direction:column;align-items:center;gap:8px;
+    padding:14px 8px;border-radius:16px;border:1px solid var(--card-border);
+    background:var(--card);cursor:pointer;transition:.18s;
+    box-shadow:var(--shadow);
+    font-family:inherit;color:var(--txt);
+    position:relative;overflow:hidden;
+  }
+  .wact:active{transform:scale(.96);}
+  .wact svg{width:26px;height:26px;stroke:var(--blue);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+  .wact span{font-size:12px;font-weight:900;letter-spacing:.5px;color:var(--txt);}
+  .wact.send svg{stroke:var(--gold);}
+  .wact.deposit svg{stroke:var(--green);}
+  .wact.swap svg{stroke:var(--purple);}
+  .wact .soon-tag{
+    position:absolute;top:6px;right:6px;
+    font-size:8.5px;font-weight:900;letter-spacing:.4px;
+    padding:2px 6px;border-radius:999px;
+    background:rgba(255,77,109,.12);color:var(--red);
+    border:1px solid rgba(255,77,109,.3);
+    text-transform:uppercase;
+  }
+
+  .contract-box{
+    background:#f6f9ff;border:1px solid var(--card-border);
+    border-radius:14px;padding:12px;
+    display:flex;align-items:center;gap:8px;margin-bottom:14px;
+  }
+  .contract-box .lab{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;font-weight:800;margin-bottom:2px;}
+  .contract-box .addr{font-size:11.5px;font-family:'Courier New',monospace;color:var(--txt);font-weight:700;word-break:break-all;direction:ltr;text-align:left;flex:1;}
+  .contract-box .copy-btn{padding:8px 12px;font-size:11px;}
+
+  /* Wallet connect list */
+  .wallet-list{display:flex;flex-direction:column;gap:10px;}
+  .wallet-row{
+    display:flex;align-items:center;gap:12px;
+    background:var(--card);border:1px solid var(--card-border);
+    border-radius:16px;padding:12px 14px;
+    box-shadow:var(--shadow);
+  }
+  .wallet-row .logo{
+    width:44px;height:44px;border-radius:12px;flex-shrink:0;
+    display:grid;place-items:center;background:#f6f9ff;
+    overflow:hidden;
+  }
+  .wallet-row .logo img{width:28px;height:28px;object-fit:contain;}
+  .wallet-row .meta{flex:1;min-width:0;}
+  .wallet-row .meta .nm{font-size:14px;font-weight:900;color:var(--txt);}
+  .wallet-row .meta .st{font-size:11px;color:var(--muted);font-weight:700;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .wallet-row .connect-btn{
+    padding:9px 14px;border:none;border-radius:11px;
+    font-size:12px;font-weight:900;cursor:pointer;
+    background:linear-gradient(135deg,var(--blue),var(--blue2));color:#fff;
+    box-shadow:0 6px 14px rgba(47,123,255,.28);
+    white-space:nowrap;
+  }
+  .wallet-row .connect-btn.connected{background:rgba(24,201,139,.14);color:var(--green);box-shadow:none;}
+  .wallet-row .connect-btn:active{transform:scale(.95);}
+
+  /* Modal */
+  .modal-bg{
+    position:fixed;inset:0;z-index:250;
+    background:rgba(12,22,45,.55);
+    backdrop-filter:blur(4px);
+    display:none;align-items:flex-end;justify-content:center;
+  }
+  .modal-bg.show{display:flex;animation:fadein .2s;}
+  @keyframes fadein{from{opacity:0;}to{opacity:1;}}
+  .modal{
+    background:#fff;border-radius:22px 22px 0 0;
+    width:100%;max-width:520px;padding:18px 16px calc(18px + env(safe-area-inset-bottom));
+    animation:slideup .25s ease;
+    box-shadow:0 -10px 40px rgba(0,0,0,.2);
+  }
+  @keyframes slideup{from{transform:translateY(40px);opacity:.7;}to{transform:none;opacity:1;}}
+  .modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;}
+  .modal-head .title{font-size:16px;font-weight:900;color:var(--txt);}
+  .modal-close{
+    width:34px;height:34px;border-radius:50%;border:none;cursor:pointer;
+    background:#f0f4fb;color:var(--muted);font-size:18px;font-weight:900;
+    display:grid;place-items:center;
+  }
+  .form-label{font-size:11.5px;color:var(--muted);font-weight:800;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;}
+  .form-input{
+    width:100%;padding:13px 14px;border-radius:12px;
+    border:1px solid var(--card-border);background:#f6f9ff;
+    font-size:13.5px;font-weight:700;color:var(--txt);
+    font-family:inherit;outline:none;
+    direction:ltr;text-align:left;
+  }
+  .form-input:focus{border-color:var(--blue);background:#fff;}
+  .form-btn{
+    width:100%;padding:14px;border:none;border-radius:14px;
+    font-size:14.5px;font-weight:900;cursor:pointer;margin-top:12px;
+    background:linear-gradient(135deg,var(--blue),var(--blue2));color:#fff;
+    box-shadow:0 10px 22px rgba(47,123,255,.3);
+  }
+  .form-btn:active{transform:scale(.97);}
+  .form-btn.gold{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#3b2500;box-shadow:0 10px 22px rgba(240,165,0,.3);}
+  .form-btn.green{background:linear-gradient(135deg,#18c98b,#0fa26f);color:#fff;box-shadow:0 10px 22px rgba(24,201,139,.3);}
+  .form-btn:disabled{opacity:.55;cursor:not-allowed;box-shadow:none;}
+
+  /* ===== COMING SOON MODAL (special) ===== */
+  .soon-wrap{
+    display:flex;flex-direction:column;align-items:center;gap:14px;
+    padding:6px 4px 4px;text-align:center;
+  }
+  .soon-icon{
+    width:74px;height:74px;border-radius:50%;
+    display:grid;place-items:center;
+    background:linear-gradient(145deg,#fff5e0,#eaf3ff);
+    border:2px solid rgba(240,165,0,.4);
+    box-shadow:0 12px 26px rgba(240,165,0,.22);
+  }
+  .soon-icon svg{width:34px;height:34px;stroke:var(--gold);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;}
+  .soon-title{
+    font-size:22px;font-weight:900;letter-spacing:1.2px;
+    background:linear-gradient(135deg,var(--gold),var(--gold2),#ff9d2e);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    text-transform:uppercase;margin:0;
+  }
+  .soon-sub{
+    font-size:13px;color:var(--muted);font-weight:700;line-height:1.6;margin:0;
+    max-width:300px;
+  }
+  .soon-date{
+    background:linear-gradient(145deg,#fff8e6,#e9f2ff);
+    border:1px solid rgba(240,165,0,.35);
+    border-radius:16px;padding:12px 14px;width:100%;
+  }
+  .soon-date .k{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;font-weight:900;}
+  .soon-date .v{font-size:14.5px;font-weight:900;color:var(--txt);margin-top:4px;line-height:1.35;}
+  .soon-date .tz{font-size:11.5px;color:var(--muted);font-weight:800;margin-top:4px;}
+
+  .countdown{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%;}
+  .cd-box{
+    background:#f6f9ff;border:1px solid var(--card-border);
+    border-radius:14px;padding:10px 4px;text-align:center;
+  }
+  .cd-box .num{
+    font-size:22px;font-weight:900;color:var(--gold);
+    font-variant-numeric:tabular-nums;line-height:1;
+  }
+  .cd-box .lbl{
+    font-size:9.5px;color:var(--muted);font-weight:900;
+    text-transform:uppercase;letter-spacing:.8px;margin-top:4px;
+  }
+  .soon-note{
+    font-size:11.5px;color:var(--muted);font-weight:700;line-height:1.6;
+    background:#f6f9ff;border-radius:12px;padding:10px 12px;width:100%;
+    text-align:left;
+  }
+  .soon-note b{color:var(--gold);}
+
+  /* ===== BOTTOM NAV ===== */
+  .nav{
+    position:fixed;bottom:0;left:0;right:0;z-index:60;
+    display:flex;justify-content:space-around;align-items:center;
+    padding:8px 6px calc(8px + env(safe-area-inset-bottom));
+    background:rgba(255,255,255,.92);
+    backdrop-filter:blur(16px);
+    border-top:1px solid var(--card-border);
+  }
+  .nav-item{
+    flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;
+    background:none;border:none;cursor:pointer;padding:6px 0;
+    color:var(--muted);transition:.18s;
+  }
+  .nav-item svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+  .nav-item span{font-size:10.5px;font-weight:900;letter-spacing:.5px;}
+  .nav-item.active{color:var(--gold);transform:translateY(-2px);}
+  .nav-item.active svg{filter:drop-shadow(0 3px 6px rgba(240,165,0,.5));}
+
+  /* ===== TOAST ===== */
+  .toast{
+    position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(20px);
+    background:#121a2e;border:1px solid rgba(240,165,0,.5);
+    color:#fff;padding:12px 20px;border-radius:14px;
+    font-size:13px;font-weight:800;z-index:300;opacity:0;pointer-events:none;
+    transition:.25s;max-width:86%;text-align:center;
+    box-shadow:0 12px 34px rgba(0,0,0,.35);
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+  .loading{
+    position:fixed;inset:0;z-index:400;display:grid;place-items:center;
+    background:var(--bg);
+  }
+  .spinner{
+    width:46px;height:46px;border-radius:50%;
+    border:4px solid rgba(47,123,255,.18);border-top-color:var(--gold);
+    animation:spin .8s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .hidden{display:none !important;}
+
+  .empty-note{font-size:12.5px;color:var(--muted);text-align:center;padding:14px;font-weight:700;}
+
+  .ref-banner{
+    background:linear-gradient(135deg,#e8fff5,#e9f2ff);
+    border:1px solid rgba(24,201,139,.35);
+    border-radius:16px;padding:12px 14px;margin-bottom:14px;
+    font-size:12.5px;font-weight:800;color:var(--green);
+    display:flex;align-items:center;gap:10px;
+  }
+  .ref-banner .ic{
+    width:30px;height:30px;border-radius:50%;
+    background:rgba(24,201,139,.18);
+    display:grid;place-items:center;flex-shrink:0;
+  }
+  .ref-banner .ic svg{width:16px;height:16px;stroke:var(--green);fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;}
+</style>
+</head>
+<body>
+
+<!-- LOADER -->
+<div class="loading" id="loader"><div class="spinner"></div></div>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div class="userbox">
+    <img class="avatar" id="userAvatar" src="https://i.postimg.cc/65dJbQ4m/IMG-0724.png" alt="avatar"/>
+    <div>
+      <div class="uname" id="userName">Loading...</div>
+      <div class="uid" id="userId">ID: ---</div>
+    </div>
+  </div>
+  <div class="brandbox">
+    <img src="https://i.postimg.cc/65dJbQ4m/IMG-0724.png" alt="logo"/>
+    <span class="brandtxt">PIEVERSE</span>
+  </div>
+</div>
+
+<!-- ============ HOME ============ -->
+<section class="page active" id="page-home">
+  <div id="refWelcomeBanner"></div>
+
+  <div class="balance-card">
+    <div class="bal-label">Total Balance</div>
+    <div class="bal-row">
+      <img src="https://i.postimg.cc/65dJbQ4m/IMG-0724.png" alt="coin"/>
+      <div class="bal-amount" id="balance">0.0000</div>
+    </div>
+    <div class="bal-sub">≈ <b id="balanceUsdt">0.00</b> USDT</div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">⛏️ Mining System</div>
+    <div class="mine-wrap">
+      <div class="ring" id="ring">
+        <div class="ring-inner">
+          <img src="https://i.postimg.cc/65dJbQ4m/IMG-0724.png" alt="coin"/>
+          <div class="ring-amount">1.00</div>
+          <div class="ring-timer" id="timer">24:00:00</div>
+          <div class="ring-state" id="mineState">Not Started</div>
+        </div>
+      </div>
+      <button class="mine-btn" id="mineBtn">START MINING</button>
+      <div class="mine-info">
+        <div class="mini-box"><div class="k">Rate</div><div class="v">1 PIE / 24h</div></div>
+        <div class="mini-box"><div class="k">Price</div><div class="v">4.15 USDT</div></div>
+        <div class="mini-box"><div class="k">Earned</div><div class="v" id="totalMined">0</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TASK ============ -->
+<section class="page" id="page-task">
+  <div class="card" style="padding:14px 16px;margin-bottom:16px;">
+    <div style="font-size:13px;color:var(--muted);line-height:1.7;font-weight:700;">
+      Each task can be completed <b style="color:var(--gold);">only once</b>. Every task rewards you with <b style="color:var(--green);">2 PIEVERSE</b>.
+    </div>
+  </div>
+  <div id="taskList"></div>
+</section>
+
+<!-- ============ TEAM ============ -->
+<section class="page" id="page-team">
+  <div class="card">
+    <div class="card-title">🎁 Your Referral Link</div>
+    <div class="ref-link-box">
+      <div class="ref-link" id="refLink">https://t.me/PIEVERSEbot?startapp=ref_---</div>
+      <button class="copy-btn" id="copyRef">COPY</button>
+    </div>
+    <button class="copy-btn" id="shareRef" style="width:100%;padding:13px;font-size:13.5px;">
+      📤 SHARE ON TELEGRAM
+    </button>
+    <div style="margin-top:10px;font-size:11.5px;color:var(--muted);font-weight:700;line-height:1.6;">
+      Get <b style="color:var(--green);">+1.5 PIEVERSE</b> for every new user who joins through your link.
+    </div>
+  </div>
+
+  <div class="stats-grid" style="margin-bottom:14px;">
+    <div class="stat"><div class="num" id="refCount">0</div><div class="lbl">Total Referrals</div></div>
+    <div class="stat"><div class="num" id="refEarned">0</div><div class="lbl">PIE Earned</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">👥 Your Referrals</div>
+    <div id="refList"><div class="empty-note">No referrals yet</div></div>
+  </div>
+</section>
+
+<!-- ============ WALLET ============ -->
+<section class="page" id="page-wallet">
+
+  <div class="wbal-card">
+    <div class="wbal-row">
+      <img src="https://i.postimg.cc/65dJbQ4m/IMG-0724.png" alt="coin"/>
+      <div class="wbal-main">
+        <div class="lbl">Wallet Balance</div>
+        <div class="val" id="wBalancePie">0.0000 PIE</div>
+        <div class="sub">≈ <b id="wBalanceUsdt">0.00 USDT</b></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="wallet-actions">
+    <button class="wact send" id="btnSend">
+      <span class="soon-tag">SOON</span>
+      <svg viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>
+      <span>SEND</span>
+    </button>
+    <button class="wact deposit" id="btnDeposit">
+      <span class="soon-tag">SOON</span>
+      <svg viewBox="0 0 24 24"><path d="M12 3v13"/><path d="m6 10 6 6 6-6"/><path d="M4 21h16"/></svg>
+      <span>DEPOSIT</span>
+    </button>
+    <button class="wact swap" id="btnSwap">
+      <span class="soon-tag">SOON</span>
+      <svg viewBox="0 0 24 24"><path d="M4 7h13"/><path d="m14 3 4 4-4 4"/><path d="M20 17H7"/><path d="m10 21-4-4 4-4"/></svg>
+      <span>SWAP</span>
+    </button>
+  </div>
+
+  <div class="contract-box">
+    <div style="flex:1;min-width:0;">
+      <div class="lab">Contract Address (BEP-20)</div>
+      <div class="addr" id="contractAddr">0x0e63b9c287e32a05e6b9ab8ee8df88a2760225a9</div>
+    </div>
+    <button class="copy-btn" id="copyContract">COPY</button>
+  </div>
+
+  <div class="card">
+    <div class="card-title">🔗 Connect Wallet</div>
+    <div class="wallet-list" id="walletList"></div>
+    <div style="margin-top:10px;font-size:11.5px;color:var(--muted);font-weight:700;line-height:1.6;">
+      Connect one of the wallets below and enter your BNB (BEP-20) address. It will be saved securely for future use.
+    </div>
+  </div>
+
+</section>
+
+<!-- BOTTOM NAV -->
+<nav class="nav">
+  <button class="nav-item active" data-page="home">
+    <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></svg>
+    <span>HOME</span>
+  </button>
+  <button class="nav-item" data-page="task">
+    <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+    <span>TASK</span>
+  </button>
+  <button class="nav-item" data-page="team">
+    <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+    <span>TEAM</span>
+  </button>
+  <button class="nav-item" data-page="wallet">
+    <svg viewBox="0 0 24 24"><path d="M20 12V8H6a2 2 0 0 1 0-4h12v4"/><path d="M4 6v12a2 2 0 0 0 2 2h14v-4"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/></svg>
+    <span>WALLET</span>
+  </button>
+</nav>
+
+<!-- ============ MODAL: COMING SOON ============ -->
+<div class="modal-bg" id="modalSoon">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="title" id="soonModalTitle">Coming Soon</div>
+      <button class="modal-close" data-close="modalSoon">✕</button>
+    </div>
+    <div class="soon-wrap">
+      <div class="soon-icon" id="soonIcon">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      </div>
+      <h2 class="soon-title" id="soonTitle">Coming Soon</h2>
+      <p class="soon-sub" id="soonSub">This feature is not active yet. It will be unlocked on the date below.</p>
+      <div class="soon-date">
+        <div class="k">Activation Date</div>
+        <div class="v" id="soonDateText">January 10, 2026</div>
+        <div class="tz" id="soonTimeText">10:00 AM — USA (Eastern Time)</div>
+      </div>
+      <div class="countdown">
+        <div class="cd-box"><div class="num" id="cdDays">00</div><div class="lbl">Days</div></div>
+        <div class="cd-box"><div class="num" id="cdHours">00</div><div class="lbl">Hours</div></div>
+        <div class="cd-box"><div class="num" id="cdMin">00</div><div class="lbl">Min</div></div>
+        <div class="cd-box"><div class="num" id="cdSec">00</div><div class="lbl">Sec</div></div>
+      </div>
+      <div class="soon-note" id="soonNote"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL: CONNECT ADDRESS ============ -->
+<div class="modal-bg" id="modalConnect">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="title" id="connectTitle">Connect Wallet</div>
+      <button class="modal-close" data-close="modalConnect">✕</button>
+    </div>
+    <div class="form-label">Your BNB (BEP-20) Address</div>
+    <input class="form-input" id="connectAddr" placeholder="0x..." />
+    <div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-top:8px;line-height:1.6;">
+      This address will be saved to your account and used for deposits and withdrawals.
+    </div>
+    <button class="form-btn" id="connectConfirm">CONNECT</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* =========================================================
+   1. CONFIG
+   ========================================================= */
+const firebaseConfig = {
+  apiKey: "AIzaSyBeBvxxsQ-TSaTDsnAZgzSiyGLl2eu3iYw",
+  authDomain: "afghanshopv.firebaseapp.com",
+  databaseURL: "https://afghanshopv-default-rtdb.firebaseio.com",
+  projectId: "afghanshopv",
+  storageBucket: "afghanshopv.firebasestorage.app",
+  messagingSenderId: "558844144154",
+  appId: "1:558844144154:web:b52b94bab88c8ca346ffa3",
+  measurementId: "G-96RTT3RYY5"
+};
+
+const CONFIG = {
+  BOT_USERNAME: "PIEVERSE_MineBot",
+  COIN_PRICE_USDT: 4.15,
+  MINING_REWARD: 1,
+  MINING_DURATION: 24 * 60 * 60 * 1000,
+  REFERRAL_REWARD: 1.5,
+  TASK_REWARD: 2,
+  LOGO: "https://i.postimg.cc/65dJbQ4m/IMG-0724.png",
+  CONTRACT_ADDRESS: "0x0e63b9c287e32a05e6b9ab8ee8df88a2760225a9",
+
+  /* Referral deep link format: ?startapp=ref_<USER_ID> */
+  REF_PREFIX: "ref_",
+
+  /* Wallet activation date: January 10, 10:00 AM Eastern Time (UTC-5) */
+  WALLET_ACTIVATION_MONTH: 1,
+  WALLET_ACTIVATION_DAY: 10,
+  WALLET_ACTIVATION_HOUR: 10,
+  WALLET_ACTIVATION_MIN: 0,
+  WALLET_ACTIVATION_SEC: 0,
+  WALLET_ACTIVATION_TZ_OFFSET_MIN: -5 * 60,
+
+  TASKS: [
+    { id: "x_follow", name: "Follow us on X (Twitter)", reward: 2, icon: "X", cls: "x", url: "https://x.com/pieverse_bot" },
+    { id: "tg_join",  name: "Join our Telegram Channel", reward: 2, icon: "✈", cls: "tg", url: "https://t.me/PIEVERSE_bott" },
+    { id: "yt_sub",   name: "Subscribe to YouTube Channel", reward: 2, icon: "▶", cls: "yt", url: "https://youtube.com/@pieverse_bot" }
+  ],
+  WALLETS: [
+    { id: "binance", name: "Binance Wallet", logo: "https://upload.wikimedia.org/wikipedia/commons/e/e8/Binance_Logo.svg" },
+    { id: "trust",   name: "Trust Wallet",   logo: "https://i.postimg.cc/hGDF6vCw/IMG-0732.jpg" },
+    { id: "bybit",   name: "Bybit Wallet",   logo: "https://i.postimg.cc/KzWd1Nmd/IMG-0733.jpg" }
+  ]
+};
+
+/* =========================================================
+   2. FIREBASE INIT
+   ========================================================= */
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+/* =========================================================
+   3. TELEGRAM INIT
+   ========================================================= */
+const tg = window.Telegram?.WebApp;
+if (tg) {
+  tg.ready();
+  tg.expand();
+  tg.setHeaderColor?.("#f3f7ff");
+  tg.setBackgroundColor?.("#f3f7ff");
+  tg.disableVerticalSwipes?.();
+}
+
+const tgUser = tg?.initDataUnsafe?.user || null;
+
+/* =========================================================
+   4. REFERRAL PARAMETER PARSING (startapp + start + URL)
+   ========================================================= */
+function parseReferrerId() {
+  let raw = null;
+
+  // 1) startapp param (primary format: ?startapp=ref_12345)
+  if (tg?.initDataUnsafe?.start_param) {
+    raw = tg.initDataUnsafe.start_param;
+  }
+
+  // 2) Fallback: URL hash/query (web preview or direct link)
+  if (!raw) {
+    try {
+      const qs = new URLSearchParams(location.search);
+      raw = qs.get("startapp") || qs.get("start") || null;
+    } catch (e) {}
+  }
+
+  if (!raw) return null;
+
+  // Accept "ref_12345" or plain "12345"
+  if (raw.startsWith(CONFIG.REF_PREFIX)) {
+    return raw.slice(CONFIG.REF_PREFIX.length) || null;
+  }
+  // If it's numeric, treat as user id
+  if (/^\d+$/.test(raw)) return raw;
+
+  return null;
+}
+
+const REFERRER_ID = parseReferrerId();
+
+/* =========================================================
+   5. USER STATE
+   ========================================================= */
+let USER = {
+  id: null,
+  first_name: "Guest",
+  username: "",
+  photo_url: CONFIG.LOGO,
+  balance: 0,
+  usdtBalance: 0,
+  totalMined: 0,
+  refCount: 0,
+  refEarned: 0,
+  joinedAt: Date.now(),
+  referrer: null,
+  mining: { active: false, start: 0 },
+  tasks: {},
+  wallets: {
+    binance: { connected: false, address: "" },
+    trust:   { connected: false, address: "" },
+    bybit:   { connected: false, address: "" }
+  }
+};
+
+/* =========================================================
+   6. HELPERS
+   ========================================================= */
+const $ = (id) => document.getElementById(id);
+
+function showToast(msg, ms = 2600) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(t._tm);
+  t._tm = setTimeout(() => t.classList.remove("show"), ms);
+}
+
+function fmt(n, d = 4) { return Number(n || 0).toFixed(d); }
+
+function fmtTime(ms) {
+  if (ms < 0) ms = 0;
+  const s = Math.floor(ms / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`;
+}
+
+function nowStr() { return new Date().toLocaleString("en-GB", { hour12: false }); }
+
+function shortAddr(a) {
+  if (!a || a.length < 10) return a || "";
+  return a.slice(0, 6) + "..." + a.slice(-4);
+}
+
+function isValidBnb(a) { return /^0x[a-fA-F0-9]{40}$/.test((a || "").trim()); }
+
+/* =========================================================
+   7. WALLET ACTIVATION DATE
+   ========================================================= */
+function getActivationDate() {
+  const now = new Date();
+  const currentYear = now.getUTCFullYear();
+  const buildUtc = (year) => Date.UTC(
+    year,
+    CONFIG.WALLET_ACTIVATION_MONTH - 1,
+    CONFIG.WALLET_ACTIVATION_DAY,
+    CONFIG.WALLET_ACTIVATION_HOUR - CONFIG.WALLET_ACTIVATION_TZ_OFFSET_MIN / 60,
+    CONFIG.WALLET_ACTIVATION_MIN,
+    CONFIG.WALLET_ACTIVATION_SEC
+  );
+  let target = buildUtc(currentYear);
+  if (Date.now() > target) target = buildUtc(currentYear + 1);
+  return new Date(target);
+}
+
+function isWalletActive() { return Date.now() >= getActivationDate().getTime(); }
+
+function formatActivationDate(d) {
+  return d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+}
+
+function formatActivationTime() { return "10:00 AM — USA (Eastern Time)"; }
+
+/* =========================================================
+   8. USER INIT / LOAD — WITH REFERRAL HANDLING
+   ========================================================= */
+async function initUser() {
+  const uid = tgUser?.id || (() => {
+    let gid = localStorage.getItem("pv_guest_id");
+    if (!gid) {
+      gid = "guest_" + Math.floor(Math.random() * 1e9);
+      localStorage.setItem("pv_guest_id", gid);
+    }
+    return gid;
+  })();
+
+  USER.id = String(uid);
+  USER.first_name = tgUser?.first_name || "Guest";
+  USER.username = tgUser?.username || "";
+  USER.photo_url = tgUser?.photo_url || CONFIG.LOGO;
+
+  const refSnap = await db.ref("users/" + USER.id).get();
+  const existing = refSnap.val();
+
+  if (!existing) {
+    /* ---------- NEW USER ---------- */
+    USER.balance = 0;
+    USER.usdtBalance = 0;
+    USER.totalMined = 0;
+    USER.refCount = 0;
+    USER.refEarned = 0;
+    USER.joinedAt = Date.now();
+    USER.mining = { active: false, start: 0 };
+    USER.tasks = {};
+    USER.wallets = {
+      binance: { connected: false, address: "" },
+      trust:   { connected: false, address: "" },
+      bybit:   { connected: false, address: "" }
+    };
+
+    // Determine referrer
+    let referrerId = REFERRER_ID;
+    if (referrerId && String(referrerId) === String(USER.id)) referrerId = null; // self-referral guard
+
+    // Ensure referrer exists in DB
+    if (referrerId) {
+      const refExists = await db.ref("users/" + referrerId).get();
+      if (!refExists.exists()) referrerId = null; // invalid referrer
+    }
+
+    USER.referrer = referrerId;
+
+    await db.ref("users/" + USER.id).set({
+      id: USER.id,
+      first_name: USER.first_name,
+      username: USER.username,
+      photo_url: USER.photo_url,
+      balance: USER.balance,
+      usdtBalance: USER.usdtBalance,
+      totalMined: USER.totalMined,
+      refCount: USER.refCount,
+      refEarned: USER.refEarned,
+      joinedAt: USER.joinedAt,
+      joinedAtStr: nowStr(),
+      referrer: USER.referrer,
+      mining: USER.mining,
+      tasks: USER.tasks,
+      wallets: USER.wallets
+    });
+
+    // Credit referrer atomically (double-check duplicate)
+    if (USER.referrer) {
+      await creditReferral(USER.referrer, USER.id, USER.first_name);
+      showReferralWelcomeBanner();
+    }
+  } else {
+    /* ---------- EXISTING USER ---------- */
+    USER.balance = existing.balance || 0;
+    USER.usdtBalance = existing.usdtBalance || 0;
+    USER.totalMined = existing.totalMined || 0;
+    USER.refCount = existing.refCount || 0;
+    USER.refEarned = existing.refEarned || 0;
+    USER.joinedAt = existing.joinedAt || Date.now();
+    USER.referrer = existing.referrer || null;
+    USER.mining = existing.mining || { active: false, start: 0 };
+    USER.tasks = existing.tasks || {};
+    USER.wallets = existing.wallets || {};
+    ["binance","trust","bybit"].forEach(k => {
+      if (!USER.wallets[k]) USER.wallets[k] = { connected: false, address: "" };
+    });
+
+    await db.ref("users/" + USER.id).update({
+      first_name: USER.first_name,
+      username: USER.username,
+      photo_url: USER.photo_url
+    });
+
+    // Edge case: existing user who hasn't been credited yet but was invited
+    if (!USER.referrer && REFERRER_ID && String(REFERRER_ID) !== String(USER.id)) {
+      const refExists = await db.ref("users/" + REFERRER_ID).get();
+      if (refExists.exists()) {
+        USER.referrer = REFERRER_ID;
+        await db.ref("users/" + USER.id).update({ referrer: USER.referrer });
+        await creditReferral(USER.referrer, USER.id, USER.first_name);
+        showReferralWelcomeBanner();
+      }
+    }
+  }
+}
+
+/* =========================================================
+   9. REFERRAL CREDIT (atomic, duplicate-safe)
+   ========================================================= */
+async function creditReferral(referrerId, newUserId, newUserName) {
+  const refId = String(referrerId);
+  const newId = String(newUserId);
+
+  // Prevent self-referral
+  if (refId === newId) return;
+
+  // Check if this referral was already credited
+  const markerRef = db.ref("referralCredits/" + refId + "/" + newId);
+  const marker = await markerRef.get();
+  if (marker.exists()) return; // already credited
+
+  // Fetch referrer current data
+  const refSnap = await db.ref("users/" + refId).get();
+  if (!refSnap.exists()) return;
+  const refData = refSnap.val();
+
+  const newBalance = Number(refData.balance || 0) + CONFIG.REFERRAL_REWARD;
+  const newRefCount = Number(refData.refCount || 0) + 1;
+  const newRefEarned = Number(refData.refEarned || 0) + CONFIG.REFERRAL_REWARD;
+
+  // Atomic multi-path update
+  const updates = {};
+  updates["users/" + refId + "/balance"] = newBalance;
+  updates["users/" + refId + "/refCount"] = newRefCount;
+  updates["users/" + refId + "/refEarned"] = newRefEarned;
+  updates["referrals/" + refId + "/" + newId] = {
+    id: newId,
+    name: newUserName || "User",
+    joinedAt: Date.now(),
+    reward: CONFIG.REFERRAL_REWARD
+  };
+  updates["referralCredits/" + refId + "/" + newId] = Date.now();
+
+  await db.ref().update(updates);
+
+  // If the current user IS the referrer (rare), update local state
+  if (String(USER.id) === refId) {
+    USER.balance = newBalance;
+    USER.refCount = newRefCount;
+    USER.refEarned = newRefEarned;
+  }
+}
+
+function showReferralWelcomeBanner() {
+  const el = $("refWelcomeBanner");
+  if (!el) return;
+  el.innerHTML = `
+    <div class="ref-banner">
+      <div class="ic">
+        <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
+      </div>
+      <div>Welcome! You joined through a referral link.</div>
+    </div>
+  `;
+}
+
+/* =========================================================
+   10. RENDER TOP BAR
+   ========================================================= */
+function renderTopBar() {
+  $("userAvatar").src = USER.photo_url;
+  $("userName").textContent = USER.first_name + (USER.username ? " @" + USER.username : "");
+  $("userId").textContent = "ID: " + USER.id;
+}
+
+/* =========================================================
+   11. RENDER HOME
+   ========================================================= */
+function renderHome() {
+  $("balance").textContent = fmt(USER.balance, 4);
+  $("balanceUsdt").textContent = fmt(USER.balance * CONFIG.COIN_PRICE_USDT, 2);
+  $("totalMined").textContent = fmt(USER.totalMined, 2);
+}
+
+/* =========================================================
+   12. MINING
+   ========================================================= */
+let mineInterval = null;
+
+function renderMining() {
+  const btn = $("mineBtn");
+  const ring = $("ring");
+  const timerEl = $("timer");
+  const stateEl = $("mineState");
+
+  if (!USER.mining.active) {
+    ring.style.setProperty("--deg", "0deg");
+    timerEl.textContent = "24:00:00";
+    stateEl.textContent = "Not Started";
+    btn.textContent = "START MINING";
+    btn.classList.remove("claim");
+    btn.disabled = false;
+    clearInterval(mineInterval); mineInterval = null;
+    return;
+  }
+
+  const elapsed = Date.now() - USER.mining.start;
+  const remaining = CONFIG.MINING_DURATION - elapsed;
+
+  if (remaining <= 0) {
+    ring.style.setProperty("--deg", "360deg");
+    timerEl.textContent = "00:00:00";
+    stateEl.textContent = "Ready to Claim";
+    btn.textContent = "CLAIM 1 PIE";
+    btn.classList.add("claim");
+    btn.disabled = false;
+    clearInterval(mineInterval); mineInterval = null;
+    return;
+  }
+
+  const pct = Math.min(100, (elapsed / CONFIG.MINING_DURATION) * 100);
+  ring.style.setProperty("--deg", (pct * 3.6) + "deg");
+  timerEl.textContent = fmtTime(remaining);
+  stateEl.textContent = "Mining...";
+  btn.textContent = "MINING IN PROGRESS";
+  btn.classList.remove("claim");
+  btn.disabled = true;
+
+  if (!mineInterval) mineInterval = setInterval(renderMining, 1000);
+}
+
+async function startMining() {
+  if (USER.mining.active) {
+    const elapsed = Date.now() - USER.mining.start;
+    if (elapsed < CONFIG.MINING_DURATION) { showToast("⏳ Mining is still in progress"); return; }
+    await claimMining();
+    return;
+  }
+  USER.mining = { active: true, start: Date.now() };
+  await db.ref("users/" + USER.id).update({ mining: USER.mining });
+  showToast("⛏️ Mining started!");
+  renderMining();
+}
+
+async function claimMining() {
+  const reward = CONFIG.MINING_REWARD;
+  USER.balance = (USER.balance || 0) + reward;
+  USER.totalMined = (USER.totalMined || 0) + reward;
+  USER.mining = { active: false, start: 0 };
+
+  await db.ref("users/" + USER.id).update({
+    balance: USER.balance,
+    totalMined: USER.totalMined,
+    mining: USER.mining
+  });
+
+  showToast(`✅ +${reward} PIEVERSE added!`);
+  renderHome();
+  renderMining();
+  renderWallet();
+}
+
+/* =========================================================
+   13. TASKS
+   ========================================================= */
+function renderTasks() {
+  const list = $("taskList");
+  list.innerHTML = "";
+
+  CONFIG.TASKS.forEach(task => {
+    const done = !!USER.tasks[task.id];
+    const div = document.createElement("div");
+    div.className = "task-item";
+    div.innerHTML = `
+      <div class="task-logo ${task.cls}">${task.icon}</div>
+      <div class="task-body">
+        <div class="task-name">${task.name}</div>
+        <div class="task-reward">+${task.reward} PIEVERSE</div>
+      </div>
+      <button class="task-btn ${done ? "done" : ""}" data-task="${task.id}" ${done ? "disabled" : ""}>
+        ${done ? "✔ DONE" : "START"}
+      </button>
+    `;
+    list.appendChild(div);
+  });
+
+  list.querySelectorAll(".task-btn").forEach(btn => {
+    btn.addEventListener("click", () => handleTaskClick(btn));
+  });
+}
+
+function handleTaskClick(btn) {
+  const taskId = btn.dataset.task;
+  const task = CONFIG.TASKS.find(t => t.id === taskId);
+  if (!task || USER.tasks[taskId]) return;
+
+  if (tg && tg.openLink) tg.openLink(task.url);
+  else window.open(task.url, "_blank");
+
+  btn.classList.remove("done");
+  btn.classList.add("wait");
+  btn.disabled = true;
+  btn.textContent = "CHECKING...";
+
+  setTimeout(() => { btn.textContent = "CHECK"; }, 1500);
+  setTimeout(() => {
+    btn.textContent = "CLAIMING...";
+    setTimeout(() => completeTask(taskId), 800);
+  }, 5000);
+}
+
+async function completeTask(taskId) {
+  const task = CONFIG.TASKS.find(t => t.id === taskId);
+  if (!task || USER.tasks[taskId]) return;
+
+  USER.tasks[taskId] = { done: true, at: Date.now() };
+  USER.balance = (USER.balance || 0) + task.reward;
+
+  await db.ref("users/" + USER.id).update({
+    tasks: USER.tasks,
+    balance: USER.balance
+  });
+
+  showToast(`✅ +${task.reward} PIEVERSE claimed!`);
+  renderHome();
+  renderTasks();
+  renderWallet();
+}
+
+/* =========================================================
+   14. TEAM / REFERRAL
+   ========================================================= */
+function getRefLink() {
+  return `https://t.me/${CONFIG.BOT_USERNAME}?startapp=${CONFIG.REF_PREFIX}${USER.id}`;
+}
+
+async function renderTeam() {
+  $("refLink").textContent = getRefLink();
+  $("refCount").textContent = USER.refCount || 0;
+  $("refEarned").textContent = fmt(USER.refEarned || 0, 2);
+
+  const refList = $("refList");
+  const snap = await db.ref("referrals/" + USER.id).get();
+  const data = snap.val();
+
+  if (!data) {
+    refList.innerHTML = `<div class="empty-note">No referrals yet</div>`;
+    return;
+  }
+
+  const entries = Object.values(data).sort((a, b) => (b.joinedAt || 0) - (a.joinedAt || 0));
+  refList.innerHTML = entries.map(r => `
+    <div class="ref-item">
+      <div class="n">${r.name || "User"}</div>
+      <div class="r">+${CONFIG.REFERRAL_REWARD} PIE</div>
+    </div>
+  `).join("");
+}
+
+/* =========================================================
+   15. WALLET
+   ========================================================= */
+function getPrimaryAddress() {
+  for (const k of ["binance","trust","bybit"]) {
+    if (USER.wallets[k]?.connected && USER.wallets[k]?.address) return USER.wallets[k].address;
+  }
+  return "";
+}
+
+function renderWallet() {
+  $("wBalancePie").textContent = fmt(USER.balance, 4) + " PIE";
+  $("wBalanceUsdt").textContent = fmt(USER.balance * CONFIG.COIN_PRICE_USDT, 2) + " USDT";
+
+  const list = $("walletList");
+  list.innerHTML = "";
+  CONFIG.WALLETS.forEach(w => {
+    const st = USER.wallets[w.id] || { connected: false, address: "" };
+    const row = document.createElement("div");
+    row.className = "wallet-row";
+    row.innerHTML = `
+      <div class="logo"><img src="${w.logo}" alt="${w.name}" onerror="this.style.display='none'"/></div>
+      <div class="meta">
+        <div class="nm">${w.name}</div>
+        <div class="st">${st.connected ? "Connected: " + shortAddr(st.address) : "Not connected"}</div>
+      </div>
+      <button class="connect-btn ${st.connected ? "connected" : ""}" data-wallet="${w.id}">
+        ${st.connected ? "✔ CONNECTED" : "CONNECT"}
+      </button>
+    `;
+    list.appendChild(row);
+  });
+
+  list.querySelectorAll(".connect-btn").forEach(btn => {
+    btn.addEventListener("click", () => openConnectModal(btn.dataset.wallet));
+  });
+}
+
+/* ---------- Connect Wallet ---------- */
+let pendingWalletId = null;
+
+function openConnectModal(walletId) {
+  pendingWalletId = walletId;
+  const w = CONFIG.WALLETS.find(x => x.id === walletId);
+  const st = USER.wallets[walletId] || { connected: false, address: "" };
+  $("connectTitle").textContent = "Connect " + (w?.name || "Wallet");
+  $("connectAddr").value = st.address || "";
+  openModal("modalConnect");
+}
+
+$("connectConfirm").addEventListener("click", async () => {
+  const addr = $("connectAddr").value.trim();
+  if (!isValidBnb(addr)) { showToast("❌ Invalid BNB address (must start with 0x)"); return; }
+  if (!pendingWalletId) return;
+
+  USER.wallets[pendingWalletId] = { connected: true, address: addr };
+  await db.ref("users/" + USER.id).update({ wallets: USER.wallets });
+
+  closeModal("modalConnect");
+  renderWallet();
+  showToast("✅ Wallet connected!");
+  pendingWalletId = null;
+});
+
+/* =========================================================
+   16. COMING SOON MODALS
+   ========================================================= */
+const SOON_ICONS = {
+  send: `<svg viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>`,
+  deposit: `<svg viewBox="0 0 24 24"><path d="M12 3v13"/><path d="m6 10 6 6 6-6"/><path d="M4 21h16"/></svg>`,
+  swap: `<svg viewBox="0 0 24 24"><path d="M4 7h13"/><path d="m14 3 4 4-4 4"/><path d="M20 17H7"/><path d="m10 21-4-4 4-4"/></svg>`
+};
+
+const SOON_TEXT = {
+  send: {
+    title: "Send — Coming Soon",
+    sub: "Sending PIEVERSE coins will be available soon.",
+    note: `On <b>January 10, 10:00 AM ET</b>, you will be able to send your PIEVERSE coins to any BNB (BEP-20) address.`
+  },
+  deposit: {
+    title: "Deposit — Coming Soon",
+    sub: "Depositing PIEVERSE coins will be available soon.",
+    note: `On <b>January 10, 10:00 AM ET</b>, you will be able to deposit PIEVERSE coins to your connected BNB wallet.`
+  },
+  swap: {
+    title: "Swap — Coming Soon",
+    sub: "Swapping PIE ↔ USDT will be available soon.",
+    note: `On <b>January 10, 10:00 AM ET</b>, you will be able to swap PIEVERSE ↔ USDT at the rate of 1 PIE = 4 USDT.`
+  }
+};
+
+let soonInterval = null;
+
+function openSoonModal(kind) {
+  const cfg = SOON_TEXT[kind];
+  const activation = getActivationDate();
+
+  $("soonModalTitle").textContent = kind.charAt(0).toUpperCase() + kind.slice(1) + " — Coming Soon";
+  $("soonIcon").innerHTML = SOON_ICONS[kind] || SOON_ICONS.send;
+  $("soonTitle").textContent = cfg.title;
+  $("soonSub").textContent = cfg.sub;
+  $("soonNote").innerHTML = cfg.note;
+  $("soonDateText").textContent = formatActivationDate(activation);
+  $("soonTimeText").textContent = formatActivationTime();
+
+  updateCountdown(activation);
+  clearInterval(soonInterval);
+  soonInterval = setInterval(() => updateCountdown(activation), 1000);
+
+  openModal("modalSoon");
+}
+
+function updateCountdown(target) {
+  const diff = Math.max(0, target.getTime() - Date.now());
+  const totalSec = Math.floor(diff / 1000);
+
+  const d = Math.floor(totalSec / 86400);
+  const h = Math.floor((totalSec % 86400) / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+
+  $("cdDays").textContent = String(d).padStart(2, "0");
+  $("cdHours").textContent = String(h).padStart(2, "0");
+  $("cdMin").textContent = String(m).padStart(2, "0");
+  $("cdSec").textContent = String(s).padStart(2, "0");
+
+  if (diff === 0) {
+    $("soonTitle").textContent = "ACTIVE NOW";
+    $("soonSub").textContent = "This feature is now active. Please refresh the app.";
+  }
+}
+
+$("btnSend").addEventListener("click", () => {
+  if (isWalletActive()) { showToast("⚠️ Send feature is not implemented in this version"); return; }
+  openSoonModal("send");
+});
+$("btnDeposit").addEventListener("click", () => {
+  if (isWalletActive()) { showToast("⚠️ Deposit feature is not implemented in this version"); return; }
+  openSoonModal("deposit");
+});
+$("btnSwap").addEventListener("click", () => {
+  if (isWalletActive()) { showToast("⚠️ Swap feature is not implemented in this version"); return; }
+  openSoonModal("swap");
+});
+
+/* ---------- Contract copy ---------- */
+$("copyContract").addEventListener("click", async () => {
+  const addr = CONFIG.CONTRACT_ADDRESS;
+  try {
+    await navigator.clipboard.writeText(addr);
+    showToast("📋 Contract address copied!");
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = addr; document.body.appendChild(ta);
+    ta.select(); document.execCommand("copy"); ta.remove();
+    showToast("📋 Contract address copied!");
+  }
+});
+
+/* =========================================================
+   17. MODAL HELPERS
+   ========================================================= */
+function openModal(id) { $(id)?.classList.add("show"); }
+function closeModal(id) { $(id)?.classList.remove("show"); }
+
+document.querySelectorAll(".modal-close").forEach(btn => {
+  btn.addEventListener("click", () => {
+    closeModal(btn.dataset.close);
+    if (btn.dataset.close === "modalSoon") { clearInterval(soonInterval); soonInterval = null; }
+  });
+});
+document.querySelectorAll(".modal-bg").forEach(bg => {
+  bg.addEventListener("click", (e) => {
+    if (e.target === bg) {
+      bg.classList.remove("show");
+      if (bg.id === "modalSoon") { clearInterval(soonInterval); soonInterval = null; }
+    }
+  });
+});
+
+/* =========================================================
+   18. NAVIGATION
+   ========================================================= */
+function switchPage(page) {
+  document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("active"));
+
+  $("page-" + page)?.classList.add("active");
+  document.querySelector(`.nav-item[data-page="${page}"]`)?.classList.add("active");
+
+  if (page === "team") renderTeam();
+  if (page === "task") renderTasks();
+  if (page === "home") { renderHome(); renderMining(); }
+  if (page === "wallet") renderWallet();
+}
+
+document.querySelectorAll(".nav-item").forEach(btn => {
+  btn.addEventListener("click", () => switchPage(btn.dataset.page));
+});
+
+/* =========================================================
+   19. COPY / SHARE REFERRAL
+   ========================================================= */
+$("copyRef").addEventListener("click", async () => {
+  const link = getRefLink();
+  try {
+    await navigator.clipboard.writeText(link);
+    showToast("📋 Link copied!");
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = link; document.body.appendChild(ta);
+    ta.select(); document.execCommand("copy"); ta.remove();
+    showToast("📋 Link copied!");
+  }
+});
+
+$("shareRef").addEventListener("click", () => {
+  const link = getRefLink();
+  const text = `🚀 Join PIEVERSE and start mining for free!\n\n${link}`;
+  const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
+  if (tg && tg.openTelegramLink) tg.openTelegramLink(shareUrl);
+  else window.open(shareUrl, "_blank");
+});
+
+/* =========================================================
+   20. REALTIME SYNC
+   ========================================================= */
+function startRealtimeSync() {
+  db.ref("users/" + USER.id).on("value", snap => {
+    const d = snap.val();
+    if (!d) return;
+
+    USER.balance = d.balance || 0;
+    USER.usdtBalance = d.usdtBalance || 0;
+    USER.totalMined = d.totalMined || 0;
+    USER.refCount = d.refCount || 0;
+    USER.refEarned = d.refEarned || 0;
+    USER.mining = d.mining || USER.mining;
+    USER.tasks = d.tasks || USER.tasks;
+    if (d.wallets) {
+      USER.wallets = d.wallets;
+      ["binance","trust","bybit"].forEach(k => {
+        if (!USER.wallets[k]) USER.wallets[k] = { connected: false, address: "" };
+      });
+    }
+
+    renderHome();
+    renderMining();
+    if ($("page-task").classList.contains("active")) renderTasks();
+    if ($("page-team").classList.contains("active")) renderTeam();
+    if ($("page-wallet").classList.contains("active")) renderWallet();
+  });
+}
+
+/* =========================================================
+   21. BOOT
+   ========================================================= */
+async function boot() {
+  try {
+    await initUser();
+    renderTopBar();
+    renderHome();
+    renderMining();
+    renderTasks();
+    renderTeam();
+    renderWallet();
+    startRealtimeSync();
+
+    $("mineBtn").addEventListener("click", startMining);
+    $("loader").classList.add("hidden");
+  } catch (err) {
+    console.error(err);
+    $("loader").innerHTML = `<div style="text-align:center;padding:20px;color:#ff4d6d;font-size:13px;font-weight:800;">Error: ${err.message}</div>`;
+  }
+}
+
+boot();
+</script>
+</body>
+</html>
